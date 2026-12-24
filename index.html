@@ -1428,18 +1428,23 @@ function buildCrowd() {
   b.add(new THREE.CapsuleGeometry(0.055, 0.16, 1, 6), PAL.skin, -0.24, 0.66, 0, 0, 0, 0.18);
   b.add(new THREE.CapsuleGeometry(0.055, 0.16, 1, 6), PAL.skin, 0.24, 0.66, 0, 0, 0, -0.18);
   // big head
-  b.add(new THREE.SphereGeometry(0.2, 9, 7), PAL.skin, 0, 1.02, 0);
+  b.add(new THREE.SphereGeometry(0.19, 8, 6), PAL.skin, 0, 1.0, 0);
+  // lapis helmet shell with a gold crest
+  b.add(new THREE.SphereGeometry(0.215, 8, 6), 0x2A5BD6, 0, 1.04, -0.02);
+  b.add(new THREE.BoxGeometry(0.05, 0.12, 0.34), 0xF0C24A, 0, 1.2, -0.02);
+  // gold-rimmed shield on the left arm
+  b.add(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 8), 0x2A5BD6, -0.29, 0.7, 0.06, Math.PI / 2, 0, 0);
+  b.add(new THREE.CylinderGeometry(0.05, 0.05, 0.045, 6), 0xF0C24A, -0.29, 0.7, 0.09, Math.PI / 2, 0, 0);
   // eyes: two dark dots, readable at tiny size
-  b.add(new THREE.SphereGeometry(0.042, 5, 4), 0x24180F, -0.07, 1.04, 0.175);
-  b.add(new THREE.SphereGeometry(0.042, 5, 4), 0x24180F, 0.07, 1.04, 0.175);
+  b.add(new THREE.SphereGeometry(0.04, 5, 4), 0x24180F, -0.07, 1.02, 0.168);
+  b.add(new THREE.SphereGeometry(0.04, 5, 4), 0x24180F, 0.07, 1.02, 0.168);
   // lapis nemes headcloth
-  b.add(new THREE.SphereGeometry(0.225, 9, 7), 0x2A5BD6, 0, 1.05, -0.04);
-  b.add(new THREE.CylinderGeometry(0.235, 0.235, 0.06, 8), 0xF0C24A, 0, 1.14, -0.04);
+  b.add(new THREE.CylinderGeometry(0.235, 0.235, 0.06, 8), 0xF0C24A, 0, 1.12, -0.04);
   b.add(new THREE.BoxGeometry(0.075, 0.2, 0.1), 0x2A5BD6, -0.165, 0.9, 0.04);
   b.add(new THREE.BoxGeometry(0.075, 0.2, 0.1), 0x2A5BD6, 0.165, 0.9, 0.04);
   // spear
-  b.add(new THREE.CylinderGeometry(0.016, 0.016, 1.0, 4), 0xB08A4A, 0.27, 0.7, 0.02, 0.05, 0, -0.05);
-  b.add(new THREE.ConeGeometry(0.04, 0.15, 5), 0xE8E0C8, 0.295, 1.24, 0.0);
+  b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 4), 0x8A6A3E, 0.26, 0.78, 0.02, 0.05, 0, -0.05);
+  b.add(new THREE.ConeGeometry(0.028, 0.1, 5), 0xC9BE9A, 0.275, 1.12, 0.0);
 
   const geo = b.build();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.06 });
@@ -1454,6 +1459,13 @@ function buildCrowd() {
     crowdMesh.setMatrixAt(i, m);
   }
   crowdMesh.instanceMatrix.needsUpdate = true;
+  const tint = new THREE.Color();
+  for (let i = 0; i < MAX_INST; i++) {
+    const v = 0.84 + Math.random() * 0.30;
+    tint.setRGB(v, v * (0.97 + Math.random() * 0.06), v * (0.95 + Math.random() * 0.09));
+    crowdMesh.setColorAt(i, tint);
+  }
+  if (crowdMesh.instanceColor) crowdMesh.instanceColor.needsUpdate = true;
   world.add(crowdMesh);
 }
 
@@ -2357,14 +2369,14 @@ function updateCamera(dt) {
   const L = G.leader;
   const heroZ = -L.wy;
   const inFight = G.state === 'battle' || G.state === 'win';
-  const wantZ = inFight ? (-G.monster.wy + 20.0) : Math.max(heroZ + 8.4, -G.monster.wy + 20.0);
+  const wantZ = inFight ? (-G.monster.wy + 11.0) : Math.max(heroZ + 8.4, -G.monster.wy + 11.0);
   const wantX = L.x * 0.5;
   camPos.x = damp(camPos.x, wantX, 6, dt);
   camPos.z = damp(camPos.z, wantZ, 14, dt);
-  camPos.y = damp(camPos.y, inFight ? 13.0 : 10.0, 6, dt);
+  camPos.y = damp(camPos.y, inFight ? 7.0 : 10.0, 6, dt);
   camLook.x = damp(camLook.x, L.x * 0.32, 8, dt);
-  camLook.z = damp(camLook.z, inFight ? (-G.monster.wy + 3.0) : (heroZ - 8.0), 12, dt);
-  camLook.y = damp(camLook.y, inFight ? 2.4 : 2.0, 8, dt);
+  camLook.z = damp(camLook.z, inFight ? (-G.monster.wy + 1.5) : (heroZ - 8.0), 12, dt);
+  camLook.y = damp(camLook.y, inFight ? 2.2 : 2.0, 8, dt);
 
   let sx = 0, sy = 0;
   if (G.shake > 0.2) {
@@ -2384,7 +2396,7 @@ function updateHUD() {
   const playing = G.state === 'run' || G.state === 'battle' || G.state === 'win';
   elCount.style.opacity = playing ? '1' : '0';
   if (playing) {
-    const p = project(L.x, G.state === 'battle' ? 4.6 : 4.2, -L.wy);
+    const p = project(L.x, G.state === 'battle' ? 5.0 : 4.2, -L.wy);
     elCount.style.left = p.x + 'px';
     elCount.style.top = p.y + 'px';
     if (elCount.textContent !== String(G.crowd)) {
