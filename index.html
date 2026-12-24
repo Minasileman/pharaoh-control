@@ -1443,8 +1443,8 @@ function buildCrowd() {
   b.add(new THREE.BoxGeometry(0.075, 0.2, 0.1), 0x2A5BD6, -0.165, 0.9, 0.04);
   b.add(new THREE.BoxGeometry(0.075, 0.2, 0.1), 0x2A5BD6, 0.165, 0.9, 0.04);
   // spear
-  b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 4), 0x8A6A3E, 0.26, 0.78, 0.02, 0.05, 0, -0.05);
-  b.add(new THREE.ConeGeometry(0.028, 0.1, 5), 0xC9BE9A, 0.275, 1.12, 0.0);
+  b.add(new THREE.CylinderGeometry(0.011, 0.011, 0.58, 4), 0x6B4A2A, 0.26, 0.78, 0.02, 0.05, 0, -0.05);
+  b.add(new THREE.ConeGeometry(0.022, 0.08, 5), 0xB5A882, 0.272, 1.09, 0.0);
 
   const geo = b.build();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.06 });
@@ -2120,8 +2120,9 @@ function strike() {
   const kill = clamp(Math.round(G.crowd * 0.10), 5, 50);
   killFront(kill);
   Snd.play('boom', { vol: 0.75, rate: 0.95 });
-  G.shake = 13;
-  G.hitstop = 0.07;
+  G.shake = 16;
+  G.hitstop = 0.08;
+  flashScreen(0.42);
   spawnDust(G.leader.x, 0.9, -G.leader.wy + 1.5, 14);
   if (G.crowd <= 0) loseFight();
 }
@@ -2145,8 +2146,9 @@ function winFight() {
   G.winT = 0;
   G.monster.state = 'dying';
   G.monster.dieT = 0;
-  G.shake = 11;
-  G.hitstop = 0.09;
+  G.shake = 14;
+  G.hitstop = 0.10;
+  flashScreen(0.5);
   Snd.play('win', { vol: 0.8 });
   Snd.setRoar(0.15);
   uiWin(true);
@@ -2177,6 +2179,15 @@ const elTitle = document.getElementById('title');
 const elWin = document.getElementById('win');
 const elLose = document.getElementById('lose');
 const elLoseSub = document.getElementById('loseSub');
+
+const flashEl = document.createElement('div');
+flashEl.style.cssText = 'position:fixed;inset:0;background:#FFF6DE;opacity:0;pointer-events:none;' +
+  'transition:opacity .13s ease-out;z-index:9';
+document.body.appendChild(flashEl);
+function flashScreen(a) {
+  flashEl.style.opacity = String(a);
+  setTimeout(function () { flashEl.style.opacity = '0'; }, 70);
+}
 
 const floatLayer = document.createElement('div');
 floatLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5';
@@ -2369,14 +2380,14 @@ function updateCamera(dt) {
   const L = G.leader;
   const heroZ = -L.wy;
   const inFight = G.state === 'battle' || G.state === 'win';
-  const wantZ = inFight ? (-G.monster.wy + 11.0) : Math.max(heroZ + 8.4, -G.monster.wy + 11.0);
+  const wantZ = inFight ? (-G.monster.wy + 13.0) : Math.max(heroZ + 8.4, -G.monster.wy + 13.0);
   const wantX = L.x * 0.5;
   camPos.x = damp(camPos.x, wantX, 6, dt);
   camPos.z = damp(camPos.z, wantZ, 14, dt);
-  camPos.y = damp(camPos.y, inFight ? 7.0 : 10.0, 6, dt);
-  camLook.x = damp(camLook.x, L.x * 0.32, 8, dt);
-  camLook.z = damp(camLook.z, inFight ? (-G.monster.wy + 1.5) : (heroZ - 8.0), 12, dt);
-  camLook.y = damp(camLook.y, inFight ? 2.2 : 2.0, 8, dt);
+  camPos.y = damp(camPos.y, inFight ? 8.2 : 10.0, 6, dt);
+  camLook.x = damp(camLook.x, inFight ? 0.12 : L.x * 0.32, 8, dt);
+  camLook.z = damp(camLook.z, inFight ? (-G.monster.wy + 1.0) : (heroZ - 8.0), 12, dt);
+  camLook.y = damp(camLook.y, inFight ? 2.8 : 3.1, 8, dt);
 
   let sx = 0, sy = 0;
   if (G.shake > 0.2) {
