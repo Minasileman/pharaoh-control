@@ -1057,6 +1057,7 @@ function drawScarab() {
 const world = new THREE.Group();
 scene.add(world);
 const LANE_HALF = 3.0;
+let laneFlames = null;
 
 // ---------- sky ----------
 let skyMesh = null;
@@ -1140,7 +1141,7 @@ function buildGround() {
 }
 
 function buildColumns() {
-  const count = 18;
+  const count = 28;
   const shaftGeo = new THREE.CylinderGeometry(0.26, 0.3, 3.2, 12, 1);
   const baseGeo = new THREE.BoxGeometry(0.74, 0.32, 0.74);
   const capGeo = new THREE.BoxGeometry(0.68, 0.34, 0.68);
@@ -1197,6 +1198,37 @@ function buildPyramids() {
   sph.position.set(-20, 0, -60);
   sph.rotation.y = 0.35;
   world.add(sph);
+}
+
+// ---------- lane props: plinths and torches along the causeway ----------
+function buildLaneProps() {
+  const n = 22;
+  const plinthGeo = new THREE.BoxGeometry(0.86, 0.5, 0.86);
+  const bandGeo = new THREE.BoxGeometry(0.94, 0.1, 0.94);
+  const flameGeo = new THREE.ConeGeometry(0.17, 0.5, 7);
+  const plinths = new THREE.InstancedMesh(plinthGeo, MAT.stoneD, n);
+  const bands = new THREE.InstancedMesh(bandGeo, MAT.gold, n);
+  const flames = new THREE.InstancedMesh(flameGeo,
+    new THREE.MeshBasicMaterial({ color: 0xFFB64A }), n);
+  const m = new THREE.Matrix4();
+  let i = 0;
+  for (let k = 0; k < n / 2; k++) {
+    for (const s of [-1, 1]) {
+      const z = -0.5 - k * 13.0;
+      const x = s * (LANE_HALF + 1.55);
+      m.makeTranslation(x, 0.25, z); plinths.setMatrixAt(i, m);
+      m.makeTranslation(x, 0.52, z); bands.setMatrixAt(i, m);
+      m.makeTranslation(x, 0.85, z); flames.setMatrixAt(i, m);
+      i++;
+    }
+  }
+  for (const im of [plinths, bands, flames]) {
+    im.instanceMatrix.needsUpdate = true;
+    im.castShadow = true;
+    im.receiveShadow = true;
+    world.add(im);
+  }
+  laneFlames = flames;
 }
 
 // ---------- air motes ----------
@@ -1554,11 +1586,35 @@ function buildScarab() {
     { y: 2.28, z: -0.15, s: [1.95, 1.75, 1.35] },
     { y: 2.05, z: 1.05, s: [1.55, 1.25, 1.0] }
   ];
+  const segMats = [bodyMatD, bodyMat, bodyMatD];
+  let segI = 0;
   for (const sg of segs) {
-    const m = mesh(new THREE.SphereGeometry(1, 20, 14), bodyMat, 0, sg.y, sg.z);
+    const m = mesh(new THREE.SphereGeometry(1, 20, 14), segMats[segI++], 0, sg.y, sg.z);
     m.scale.set(sg.s[0], sg.s[1], sg.s[2]);
     shadowOn(m);
     g.add(m);
+  }
+
+  // glossy highlight plate over the wing cases so the shell reads as lacquered stone
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x3A66D8, map: TEX.lapis.map, roughness: 0.16, metalness: 0.55 });
+  const cap = mesh(new THREE.SphereGeometry(1, 22, 14), shellMat, 0, 2.52, -0.2);
+  cap.scale.set(1.62, 1.42, 1.12);
+  shadowOn(cap);
+  g.add(cap);
+
+  // shell pits: small dark studs so the carapace reads as textured beetle shell
+  const pitMat = new THREE.MeshStandardMaterial({ color: 0x0B1631, roughness: 0.5, metalness: 0.2 });
+  const pitGeo = new THREE.SphereGeometry(1, 8, 6);
+  for (let i = 0; i < 26; i++) {
+    const px = (Math.random() * 2 - 1) * 1.35;
+    const pz = (Math.random() * 2 - 1) * 1.05 - 0.2;
+    const q = 1 - (px / 1.62) * (px / 1.62) - (pz / 1.12) * (pz / 1.12);
+    if (q <= 0.08) continue;
+    const py = 2.52 + 1.42 * Math.sqrt(q) - 0.04;
+    const pit = mesh(pitGeo, pitMat, px, py, pz);
+    const r = 0.1 + Math.random() * 0.07;
+    pit.scale.set(r, r * 0.7, r);
+    g.add(pit);
   }
 
   // gold rim along the carapace
@@ -1630,8 +1686,11 @@ function buildScarab() {
       upper.rotation.z = s * 0.52;
       const lower = boxMesh(0.2, 1.6, 0.2, blackMat, s * 1.05, -0.5, 0);
       lower.rotation.z = -s * 0.26;
+      const knee = mesh(new THREE.SphereGeometry(0.17, 10, 8), goldMat, s * 1.0, -0.02, 0);
       const foot = boxMesh(0.3, 0.16, 0.34, blackMat, s * 1.3, -1.3, 0.06);
-      leg.add(upper, lower, foot);
+      const claw = mesh(new THREE.ConeGeometry(0.1, 0.34, 6), goldMat, s * 1.44, -1.36, 0.2);
+      claw.rotation.z = -s * 1.45;
+      leg.add(upper, lower, knee, foot, claw);
       g.add(leg);
     }
   }
@@ -2511,6 +2570,7 @@ function init() {
   buildSky();
   buildGround();
   buildColumns();
+  buildLaneProps();
   buildPyramids();
   buildHero();
   buildCrowd();
