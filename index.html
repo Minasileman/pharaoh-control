@@ -46,10 +46,14 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0B1526;
 #title .tap{font-size:22px;font-weight:900;color:#F7D67A;animation:pulse 1.5s ease-in-out infinite}
 #title .hint{font-size:13px;color:#D9C79B;margin-top:6px;line-height:1.7}
 @keyframes pulse{0%,100%{opacity:.55;transform:scale(.98)}50%{opacity:1;transform:scale(1.02)}}
-#win{background:transparent;pointer-events:none;opacity:0;transition:opacity .2s}
+#win{background:radial-gradient(ellipse 62% 26% at 50% 46%,rgba(11,21,38,.66),rgba(11,21,38,.34) 62%,rgba(11,21,38,0) 100%);
+  pointer-events:none;opacity:0;transition:opacity .25s}
 #win.on{opacity:1}
-#win h2{margin:0;font-family:'Aref Ruqaa',Cairo,serif;font-size:min(12vw,44px);color:#F7D67A;
-  text-shadow:0 4px 18px rgba(0,0,0,.9)}
+#win h2{animation:winPop .38s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes winPop{0%{transform:scale(.7);opacity:0}100%{transform:scale(1);opacity:1}}
+#win h2{margin:0;font-family:'Cairo',sans-serif;font-weight:900;font-size:min(12vw,46px);letter-spacing:0;
+  background:linear-gradient(180deg,#FFE9A8,#F0B93E 60%,#C08A20);-webkit-background-clip:text;background-clip:text;
+  color:transparent;filter:drop-shadow(0 4px 12px rgba(0,0,0,.85))}
 #win p{margin:6px 0 0;font-size:15px;color:#F4E6C8;text-shadow:0 2px 10px rgba(0,0,0,.9)}
 #lose{background:rgba(11,21,38,.55);opacity:0;transition:opacity .3s;pointer-events:none}
 #lose.on{opacity:1}
@@ -511,26 +515,35 @@ function gateTexture(sign, num, good) {
     g.fillStyle = grd;
     g.fillRect(10, 10, w - 20, h * 0.5);
 
-    // huge white number, isolated left-to-right run
+    // huge white number, scaled to fit whatever the gate says
     g.textBaseline = 'middle';
     g.textAlign = 'left';
-    g.font = '900 82px Cairo, sans-serif';
-    const sw = g.measureText(sign).width;
-    g.font = '900 172px Cairo, sans-serif';
-    const nw = g.measureText(num).width;
+    const maxW = w * 0.84;
+    let nf = 176, sf = 84;
+    let sw = 0, nw = 0;
+    for (let pass = 0; pass < 12; pass++) {
+      g.font = '900 ' + sf + 'px Cairo, sans-serif';
+      sw = g.measureText(sign).width;
+      g.font = '900 ' + nf + 'px Cairo, sans-serif';
+      nw = g.measureText(num).width;
+      if (sw + nw <= maxW) break;
+      const k = maxW / (sw + nw);
+      nf = Math.max(70, Math.floor(nf * k));
+      sf = Math.max(44, Math.floor(sf * k));
+    }
     const total = sw + nw;
-    let x = (w - total) / 2;
+    const x = (w - total) / 2;
     const cy = h * 0.53;
     g.lineWidth = 10;
     g.strokeStyle = 'rgba(30,20,60,0.35)';
-    g.font = '900 82px Cairo, sans-serif';
+    g.font = '900 ' + sf + 'px Cairo, sans-serif';
     g.strokeText(sign, x, cy + 14);
-    g.font = '900 172px Cairo, sans-serif';
+    g.font = '900 ' + nf + 'px Cairo, sans-serif';
     g.strokeText(num, x + sw, cy);
     g.fillStyle = '#FFFFFF';
-    g.font = '900 82px Cairo, sans-serif';
+    g.font = '900 ' + sf + 'px Cairo, sans-serif';
     g.fillText(sign, x, cy + 14);
-    g.font = '900 150px Cairo, sans-serif';
+    g.font = '900 ' + nf + 'px Cairo, sans-serif';
     g.fillText(num, x + sw, cy);
   });
 }
@@ -1061,15 +1074,25 @@ let laneFlames = null, laneFlameMat = null, laneGlowMat = null;
 
 // ---------- sky ----------
 let skyMesh = null;
-function buildSky() {
-  const tex = canvasTex(128, 512, function (g, w, h) {
+const SKY_PALS = [
+  { name: 'noon', stops: ['#12539F', '#2E86D4', '#5FB2E6', '#9ED4F2', '#E8DDBE', '#F7E7C6'],
+    fog: 0xCFE6F5, hemiSky: 0xBFE0FF, hemiGround: 0xE8C48A, sun: 0xFFF3DA },
+  { name: 'gold', stops: ['#1B4C8E', '#3B7FC4', '#7FB2DC', '#CFD9D2', '#F0D9A8', '#FFE9BE'],
+    fog: 0xE6DCC2, hemiSky: 0xD8E2F0, hemiGround: 0xF0CB8E, sun: 0xFFE9BE },
+  { name: 'dusk', stops: ['#22336B', '#4A5C96', '#94789C', '#E09A6E', '#F5BE86', '#FFD7A0'],
+    fog: 0xE0C2A6, hemiSky: 0xC6CBE8, hemiGround: 0xE8B57E, sun: 0xFFD9A8 }
+];
+let skyPalIndex = 0;
+
+function skyTexture(pal) {
+  return canvasTex(128, 512, function (g, w, h) {
     const grd = g.createLinearGradient(0, 0, 0, h);
-    grd.addColorStop(0.00, '#12539F');
-    grd.addColorStop(0.34, '#2E86D4');
-    grd.addColorStop(0.58, '#5FB2E6');
-    grd.addColorStop(0.74, '#9ED4F2');
-    grd.addColorStop(0.90, '#E8DDBE');
-    grd.addColorStop(1.00, '#F7E7C6');
+    grd.addColorStop(0.00, pal.stops[0]);
+    grd.addColorStop(0.34, pal.stops[1]);
+    grd.addColorStop(0.58, pal.stops[2]);
+    grd.addColorStop(0.74, pal.stops[3]);
+    grd.addColorStop(0.90, pal.stops[4]);
+    grd.addColorStop(1.00, pal.stops[5]);
     g.fillStyle = grd;
     g.fillRect(0, 0, w, h);
     // thin high cloud bands
@@ -1081,6 +1104,27 @@ function buildSky() {
       g.fill();
     }
   });
+}
+
+function setSkyPalette(i) {
+  skyPalIndex = ((i % SKY_PALS.length) + SKY_PALS.length) % SKY_PALS.length;
+  const pal = SKY_PALS[skyPalIndex];
+  if (skyMesh) {
+    const old = skyMesh.material.map;
+    skyMesh.material.map = skyTexture(pal);
+    skyMesh.material.needsUpdate = true;
+    if (old) old.dispose();
+  }
+  if (scene.fog) scene.fog.color.setHex(pal.fog);
+  if (typeof hemi !== 'undefined') {
+    hemi.color.setHex(pal.hemiSky);
+    hemi.groundColor.setHex(pal.hemiGround);
+  }
+  if (typeof sun !== 'undefined') sun.color.setHex(pal.sun);
+}
+
+function buildSky() {
+  const tex = skyTexture(SKY_PALS[skyPalIndex]);
   skyMesh = new THREE.Mesh(
     new THREE.SphereGeometry(400, 28, 20),
     new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
@@ -1759,6 +1803,37 @@ function buildScarab() {
   return g;
 }
 
+// ---------- victory shockwave ----------
+let shock = null;
+function spawnShock(x, z) {
+  if (!shock) {
+    const geo = new THREE.RingGeometry(0.9, 1.28, 44);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xFFF2C8, transparent: true, opacity: 0.95, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    shock = new THREE.Mesh(geo, mat);
+    shock.rotation.x = -Math.PI / 2;
+    shock.renderOrder = 3;
+    shock.userData.t = 0;
+    world.add(shock);
+  }
+  shock.position.set(x, 0.14, z);
+  shock.scale.setScalar(1);
+  shock.material.opacity = 0.95;
+  shock.userData.t = 0;
+  shock.visible = true;
+}
+
+function updateShock(dt) {
+  if (!shock || !shock.visible) return;
+  shock.userData.t += dt;
+  const k = shock.userData.t / 0.6;
+  shock.scale.setScalar(1 + k * 10);
+  shock.material.opacity = Math.max(0, 0.95 * (1 - k));
+  if (k >= 1) shock.visible = false;
+}
+
 // ---------- dust ----------
 let dust = null, dustPos = null, dustVel = null, dustLife = null;
 const DUST_N = 160;
@@ -1994,6 +2069,7 @@ function startLevel(n, startCrowd) {
   G.winT = 0;
   G.loseT = 0;
   buildGates(G.gates);
+  if (typeof setSkyPalette === 'function') setSkyPalette(n - 1);
   scarab.group.position.set(0, 0, -G.monster.wy);
   scarab.group.rotation.set(0, 0, 0);
   scarab.group.visible = true;
@@ -2266,10 +2342,13 @@ function winFight() {
   G.winT = 0;
   G.monster.state = 'dying';
   G.monster.dieT = 0;
-  G.shake = 14;
-  G.hitstop = 0.10;
-  flashScreen(0.5);
-  Snd.play('win', { vol: 0.8 });
+  G.shake = 18;
+  G.hitstop = 0.14;
+  flashScreen(0.62);
+  Snd.play('win', { vol: 0.85 });
+  Snd.play('impact', { vol: 0.8, rate: 0.6 });
+  spawnShock(0, -G.monster.wy);
+  spawnDust(0, 1.1, -G.monster.wy, 26);
   Snd.setRoar(0.15);
   uiWin(true);
 }
@@ -2403,6 +2482,8 @@ function updateCrowd() {
   if (!crowdMesh) return;
   const n = Math.min(G.units.length, MAX_INST);
   crowdMesh.count = n;
+  // when the horde outgrows the instance cap, fatten the drawn men so the mass still reads
+  const bulk = clamp(Math.pow(G.units.length / Math.max(1, n), 0.4), 1, 1.22);
   for (let i = 0; i < n; i++) {
     const u = G.units[i];
     const hop = Math.abs(Math.sin(u.phase * Math.PI * 2)) * 0.055;
@@ -2410,10 +2491,10 @@ function updateCrowd() {
     if (u.mode === 'charge') {
       dummy.position.y = 0.5 + Math.sin(u.spin) * 0.2;
       dummy.rotation.set(u.spin * 0.7, 0, 0);
-      dummy.scale.setScalar(0.9);
+      dummy.scale.setScalar(0.9 * bulk);
     } else {
       dummy.rotation.set(0, Math.sin(u.phase * 3) * 0.3 + u.ph * 3.0, 0);
-      dummy.scale.setScalar(1.0 + (u.ph % 1) * 0.12);
+      dummy.scale.setScalar((1.0 + (u.ph % 1) * 0.12) * bulk);
     }
     dummy.updateMatrix();
     crowdMesh.setMatrixAt(i, dummy.matrix);
@@ -2629,6 +2710,7 @@ function frame(ts) {
   animateScarabFrame(dt);
   animateGatesFrame(dt);
   flickerTorches(dt);
+  updateShock(dt);
   updateCamera(dt);
   updateHUD();
   renderer.render(scene, camera);
