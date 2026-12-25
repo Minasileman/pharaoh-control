@@ -1894,6 +1894,100 @@ function updateDust(dt) {
   dust.geometry.attributes.position.needsUpdate = true;
 }
 
+// ---------- sand spit: the scarab's ranged attack ----------
+const spit = { aim: null, glob: null, phase: 'none', t: 0, dur: 0.46, from: null, to: null };
+
+function buildSpit() {
+  const aimMat = new THREE.MeshBasicMaterial({
+    color: 0xFF7A3C, transparent: true, opacity: 0.0, side: THREE.DoubleSide,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  spit.aim = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.36, 40), aimMat);
+  spit.aim.rotation.x = -Math.PI / 2;
+  spit.aim.renderOrder = 3;
+  spit.aim.visible = false;
+  world.add(spit.aim);
+
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xFF8A3C, transparent: true, opacity: 0.18, side: THREE.DoubleSide,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  spit.beam = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 4.6, 22, 1, true), beamMat);
+  spit.beam.position.y = 2.3;
+  spit.beam.visible = false;
+  spit.beam.renderOrder = 2;
+  world.add(spit.beam);
+
+  const globMat = new THREE.MeshStandardMaterial({
+    color: 0xD9A44C, roughness: 0.72, metalness: 0.04,
+    emissive: 0x6B3E0C, emissiveIntensity: 0.7
+  });
+  spit.glob = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 14), globMat);
+  spit.glob.visible = false;
+  world.add(spit.glob);
+}
+
+function spitAimAt(x, z) {
+  if (!spit.aim) return;
+  spit.aim.position.set(x, 0.13, z);
+  spit.aim.visible = true;
+  if (spit.beam) { spit.beam.position.set(x, 2.3, z); spit.beam.visible = true; spit.beam.material.opacity = 0.16; }
+  spit.aim.material.opacity = 0.4;
+  spit.aim.scale.setScalar(1.2);
+  spit.phase = 'aim';
+  spit.t = 0;
+}
+
+function spitAimPulse(dt) {
+  if (spit.phase !== 'aim' || !spit.aim) return;
+  spit.t += dt;
+  const k = Math.min(1, spit.t / 0.75);
+  spit.aim.scale.setScalar(1.2 - 0.5 * k);
+  spit.aim.material.opacity = 0.3 + 0.6 * k;
+  if (spit.beam) spit.beam.material.opacity = 0.12 + 0.22 * k;
+}
+
+function spitFire(fx, fy, fz, tx, tz, dur) {
+  if (!spit.glob) return;
+  spit.from = { x: fx, y: fy, z: fz };
+  spit.to = { x: tx, z: tz };
+  spit.dur = dur || 0.46;
+  spit.t = 0;
+  spit.phase = 'fly';
+  if (spit.aim) spit.aim.visible = false;
+  if (spit.beam) spit.beam.visible = false;
+  spit.glob.visible = true;
+  spit.glob.position.set(fx, fy, fz);
+}
+
+function spitClear() {
+  spit.phase = 'none';
+  if (spit.aim) spit.aim.visible = false;
+  if (spit.beam) spit.beam.visible = false;
+  if (spit.glob) spit.glob.visible = false;
+}
+
+// returns 'impact' on the frame the glob lands
+function updateSpit(dt) {
+  if (spit.phase === 'aim') { spitAimPulse(dt); return null; }
+  if (spit.phase !== 'fly' || !spit.glob) return null;
+  spit.t += dt;
+  const k = Math.min(1, spit.t / spit.dur);
+  const { from, to } = spit;
+  const x = from.x + (to.x - from.x) * k;
+  const z = from.z + (to.z - from.z) * k;
+  const y = from.y + (0.35 - from.y) * k + Math.sin(k * Math.PI) * 1.1;
+  spit.glob.position.set(x, y, z);
+  spit.glob.rotation.x += dt * 9;
+  spit.glob.rotation.z += dt * 6;
+  if (k >= 1) {
+    spit.phase = 'none';
+    spit.glob.visible = false;
+    return 'impact';
+  }
+  return null;
+}
+
 // ---- 03_game.js ----
 // ============================================================
 // PHARAOH CONTROL - simulation (metres; forward is -Z, wy = distance travelled)
@@ -2261,9 +2355,13 @@ function updateBattle(dt) {
   if (m.state === 'idle') {
     m.attackT -= dt;
     if (m.attackT <= 0) {
+      m.swings = (m.swings || 0) + 1;
+      const isSpit = m.swings % 4 === 0;
+      m.kind = isSpit ? 'spit' : (m.swings % 3 === 0 ? 'stomp' : 'swing');
       m.state = 'windup';
-      m.windT = m.windDur;
-      Snd.play('warn', { vol: 0.45, rate: 1.35 });
+      m.windT = m.windDur * (isSpit ? 1.15 : 1);
+      if (isSpit) aimSpit();
+      Snd.play('warn', { vol: 0.45, rate: isSpit ? 1.5 : 1.35 });
     }
   } else if (m.state === 'windup') {
     m.windT -= dt;
@@ -2272,6 +2370,8 @@ function updateBattle(dt) {
     m.stunT -= dt;
     if (m.stunT <= 0) { m.state = 'idle'; m.attackT = 1.6; }
   }
+
+  if (updateSpit(dt) === 'impact' && G.state === 'battle') resolveSpit();
 
   if (m.hp <= 0 && m.state !== 'dying') winFight();
   else if (G.crowd <= 0 && m.hp > 0 && m.state !== 'dying') loseFight();
@@ -2314,8 +2414,8 @@ function strike() {
     spawnDust(G.leader.x, 1.2, -G.leader.wy, 10);
     return;
   }
-  m.swings = (m.swings || 0) + 1;
-  const stomp = m.swings % 3 === 0;
+  if (m.kind === 'spit') { fireSpit(); return; }
+  const stomp = m.kind === 'stomp';
   const kill = clamp(Math.round(G.crowd * (stomp ? 0.16 : 0.10)), 5, stomp ? 80 : 50);
   killFront(kill);
   Snd.play('impact', { vol: stomp ? 1.0 : 0.9, rate: stomp ? 0.62 : 0.82 });
@@ -2329,6 +2429,50 @@ function strike() {
     addFloat('!', G.leader.x, G.leader.wy + 1.4, '#FF8A70', 26);
     m.attackT = 3.1;
   }
+  if (G.crowd <= 0) loseFight();
+}
+
+function aimSpit() {
+  const L = G.leader;
+  const m = G.monster;
+  m.spitX = L.x + clamp(L.vx * 0.34, -3.4, 3.4);
+  m.spitWy = Math.min(m.wy - 3.4, L.wy + 0.7);
+  if (typeof spitAimAt === 'function') spitAimAt(m.spitX, -m.spitWy);
+}
+
+function fireSpit() {
+  const m = G.monster;
+  m.state = 'idle';
+  m.attackT = 2.9;
+  Snd.play('warn', { vol: 0.5, rate: 0.7 });
+  if (typeof spitFire === 'function') {
+    spitFire(m.x, 3.1, -m.wy + 0.6, m.spitX, -m.spitWy, 0.46);
+  }
+}
+
+function resolveSpit() {
+  const m = G.monster;
+  const L = G.leader;
+  const tx = m.spitX, twy = m.spitWy;
+  spawnDust(tx, 0.7, -twy, 20);
+  spawnShock(tx, -twy);
+  if (G.shield.up) {
+    G.shield.flash = 1;
+    G.shield.energy = Math.max(0.04, G.shield.energy - 0.22);
+    Snd.play('block', { vol: 0.7, rate: 0.9 });
+    G.shake = 9;
+    addFloat('صدّ', L.x, L.wy + 1.2, '#2FB8A8', 20);
+    return;
+  }
+  const dist = Math.hypot(tx - L.x, twy - L.wy);
+  const close = clamp(1 - dist / 6, 0, 1);
+  const kill = clamp(Math.round(G.crowd * (0.04 + 0.20 * close)), 4, 70);
+  killFront(kill);
+  Snd.play('impact', { vol: 0.95, rate: 0.55 });
+  Snd.play('boom', { vol: 0.8, rate: 0.7, delay: 0.02 });
+  G.shake = 16 + 10 * close;
+  G.hitstop = 0.07;
+  flashScreen(0.34 + 0.2 * close);
   if (G.crowd <= 0) loseFight();
 }
 
@@ -2458,6 +2602,34 @@ function addFloat(text, x, wy, color, size) {
   setTimeout(function () { el.remove(); }, 900);
 }
 
+// ---------- spit telegraph (screen space, always readable) ----------
+let aimMark = null;
+function updateAimMark() {
+  const on = (typeof spit !== 'undefined') && spit.phase === 'aim' && G.state === 'battle';
+  if (!on) { if (aimMark) aimMark.style.display = 'none'; return; }
+  if (!aimMark) {
+    aimMark = document.createElement('div');
+    aimMark.style.cssText = 'position:absolute;left:0;top:0;transform:translate(-50%,-50%);pointer-events:none';
+    const ring = document.createElement('div');
+    ring.style.cssText = 'position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;' +
+      'border-radius:50%;border:4px solid #FF7A3C;box-shadow:0 0 18px rgba(255,122,60,.85)';
+    const bang = document.createElement('div');
+    bang.textContent = '!';
+    bang.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-160%);' +
+      'font:900 34px Cairo,sans-serif;color:#FF7A3C;text-shadow:0 3px 10px rgba(0,0,0,.75)';
+    aimMark.appendChild(ring);
+    aimMark.appendChild(bang);
+    floatLayer.appendChild(aimMark);
+  }
+  const p = project(spit.aim.position.x, 0.25, spit.aim.position.z);
+  if (!p.visible) { aimMark.style.display = 'none'; return; }
+  aimMark.style.display = 'block';
+  aimMark.style.left = p.x + 'px';
+  aimMark.style.top = p.y + 'px';
+  const k = Math.min(1, spit.t / 0.75);
+  aimMark.style.transform = 'translate(-50%,-50%) scale(' + (1.5 - 0.5 * k).toFixed(2) + ')';
+}
+
 // ---------- the shield ----------
 const shieldGroup = new THREE.Group();
 function buildShield() {
@@ -2542,6 +2714,7 @@ function animateScarabFrame(dt) {
   let rot = 0;
   if (m.state === 'windup') {
     const w = 1 - clamp(m.windT / m.windDur, 0, 1);
+    if (m.kind === 'spit') y += w * 0.75;
     y += w * 0.35;
     rot = Math.sin(G.time * 24) * 0.03 * w;
     scarab.eyeMat.color.setHex(0xFF4B3A);
@@ -2561,7 +2734,7 @@ function animateScarabFrame(dt) {
     g.rotation.z = rot;
   }
   // mandibles
-  const open = m.state === 'windup' ? 0.35 + Math.sin(G.time * 26) * 0.18 : 0.05;
+  const open = m.state === 'windup' ? (m.kind === 'spit' ? 0.9 + Math.sin(G.time * 30) * 0.2 : 0.35 + Math.sin(G.time * 26) * 0.18) : 0.05;
   if (scarab.mandL) scarab.mandL.rotation.z = open;
   if (scarab.mandR) scarab.mandR.rotation.z = -open;
   // hit flash
@@ -2725,6 +2898,7 @@ function frame(ts) {
   animateGatesFrame(dt);
   flickerTorches(dt);
   updateShock(dt);
+  updateAimMark();
   updateCamera(dt);
   updateHUD();
   renderer.render(scene, camera);
@@ -2742,6 +2916,7 @@ function init() {
   buildCrowd();
   buildScarab();
   buildDust();
+  buildSpit();
   buildAir();
   buildShield();
   onResize();
