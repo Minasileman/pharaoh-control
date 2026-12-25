@@ -1173,23 +1173,25 @@ function buildColumns() {
 
 function buildPyramids() {
   const specs = [
-    { x: -30, z: -78, r: 26, h: 30, c: 0x2C3E6B },
-    { x: 10, z: -104, r: 38, h: 40, c: 0x243459 },
-    { x: 46, z: -86, r: 18, h: 22, c: 0x2C3E6B },
-    { x: -62, z: -96, r: 15, h: 18, c: 0x2C3E6B }
+    { x: -44, z: -118, r: 17, h: 20 },
+    { x: 22, z: -146, r: 24, h: 27 },
+    { x: 66, z: -124, r: 12, h: 15 },
+    { x: -84, z: -138, r: 10, h: 12 }
   ];
+  const pyrMat = new THREE.MeshStandardMaterial({
+    color: 0xA9834F, map: TEX.stone.map, roughness: 0.94, metalness: 0.0
+  });
   for (const s of specs) {
-    const p = new THREE.Mesh(new THREE.ConeGeometry(s.r, s.h, 4),
-      new THREE.MeshStandardMaterial({ color: 0x24406F, roughness: 0.98, metalness: 0.0 }));
+    const p = new THREE.Mesh(new THREE.ConeGeometry(s.r, s.h, 4), pyrMat);
     p.position.set(s.x, s.h / 2 - 0.5, s.z);
     p.rotation.y = Math.PI / 4;
     world.add(p);
-    // sunlit edge
-    const edge = new THREE.Mesh(new THREE.ConeGeometry(s.r * 1.002, s.h * 1.002, 4, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x8FB6E0, transparent: true, opacity: 0.06, side: THREE.BackSide }));
-    edge.position.copy(p.position);
-    edge.rotation.y = Math.PI / 4;
-    world.add(edge);
+    // gold capstone, the way a finished pyramid reads at a distance
+    const capH = s.h * 0.13;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(s.r * 0.13 * 1.02, capH, 4), MAT.gold);
+    cap.position.set(s.x, s.h - 0.5 - capH / 2, s.z);
+    cap.rotation.y = Math.PI / 4;
+    world.add(cap);
   }
   const sph = new THREE.Group();
   const body = boxMesh(9, 3.2, 3.4, new THREE.MeshStandardMaterial({ color: 0x243459, roughness: 0.95 }), 0, 1.6, 0);
