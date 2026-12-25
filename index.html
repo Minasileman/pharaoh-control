@@ -46,6 +46,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0B1526;
 #title .tap{font-size:22px;font-weight:900;color:#F7D67A;animation:pulse 1.5s ease-in-out infinite}
 #title .hint{font-size:13px;color:#D9C79B;margin-top:6px;line-height:1.7}
 @keyframes pulse{0%,100%{opacity:.55;transform:scale(.98)}50%{opacity:1;transform:scale(1.02)}}
+.chip.pop{animation:chipPop .7s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes chipPop{0%{transform:scale(.6);opacity:0}55%{transform:scale(1.12);opacity:1}100%{transform:scale(1)}}
 #win{background:radial-gradient(ellipse 62% 26% at 50% 46%,rgba(11,21,38,.66),rgba(11,21,38,.34) 62%,rgba(11,21,38,0) 100%);
   pointer-events:none;opacity:0;transition:opacity .25s}
 #win.on{opacity:1}
@@ -2394,6 +2396,9 @@ document.body.appendChild(floatLayer);
 
 function uiLevel() {
   elLevel.textContent = 'المستوى ' + arNum(G.level);
+  elLevel.classList.remove('pop');
+  void elLevel.offsetWidth;
+  elLevel.classList.add('pop');
   elWin.classList.remove('on');
   elWin.classList.add('hidden');
   elLose.classList.remove('on');
@@ -2487,7 +2492,9 @@ function updateCrowd() {
   for (let i = 0; i < n; i++) {
     const u = G.units[i];
     const hop = Math.abs(Math.sin(u.phase * Math.PI * 2)) * 0.055;
-    dummy.position.set(u.x, hop, -u.wy);
+    const cheer = G.state === 'win'
+      ? Math.abs(Math.sin(G.time * 7 + u.phase * 6.3)) * 0.34 : 0;
+    dummy.position.set(u.x, hop + cheer, -u.wy);
     if (u.mode === 'charge') {
       dummy.position.y = 0.5 + Math.sin(u.spin) * 0.2;
       dummy.rotation.set(u.spin * 0.7, 0, 0);
